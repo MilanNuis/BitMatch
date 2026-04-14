@@ -722,7 +722,7 @@ class TeacherProjectWeekController extends Controller
 
     public function exportPdf(ProjectWeek $projectWeek): HttpResponse
     {
-        $projectWeek->load('assignments:id,project_week_id,name,max_students');
+        $projectWeek->load('assignments:id,project_week_id,name,description,contact_person,max_students');
 
         $draft = ProjectWeekGroupDraft::query()
             ->where('project_week_id', $projectWeek->id)
