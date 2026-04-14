@@ -325,11 +325,6 @@ export default function TeacherProjectWeekShow({
             return;
         }
 
-        if (targetGroup.max_students !== null && targetGroup.members.length >= targetGroup.max_students) {
-            setDragError("Deze groep is vol. Kies een andere groep of verhoog de capaciteit.");
-            return;
-        }
-
         setDragError(null);
         const previousGroups = localGroups;
         const nextGroups = moveMemberLocally(previousGroups, userId, toGroupId);

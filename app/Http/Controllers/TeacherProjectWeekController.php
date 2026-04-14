@@ -710,15 +710,6 @@ class TeacherProjectWeekController extends Controller
             ->with('assignment:id,max_students')
             ->findOrFail($validated['to_group_id']);
 
-        if ($toGroup->project_assignment_id !== null) {
-            $maxStudents = $toGroup->assignment?->max_students ?? 0;
-            if ($toGroup->members()->count() >= $maxStudents) {
-                return back()->withErrors([
-                    'move_member' => 'Deze groep is vol. Verhoog eerst de capaciteit of kies een andere groep.',
-                ]);
-            }
-        }
-
         ProjectWeekDraftGroupMember::query()
             ->whereIn(
                 'project_week_draft_group_id',
