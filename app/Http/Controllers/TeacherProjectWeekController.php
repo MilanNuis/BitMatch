@@ -660,6 +660,7 @@ class TeacherProjectWeekController extends Controller
             ->first();
 
         $canPublishGroups = false;
+        $hasUnassignedMembers = false;
         if ($draft !== null && $draft->groups->isNotEmpty()) {
             $hasAssignedMembers = $draft->groups->contains(
                 fn (ProjectWeekDraftGroup $group): bool => $group->members->isNotEmpty(),
@@ -668,7 +669,8 @@ class TeacherProjectWeekController extends Controller
                 ->where('project_assignment_id', null)
                 ->contains(fn (ProjectWeekDraftGroup $group): bool => $group->members->isNotEmpty());
 
-            $canPublishGroups = $hasAssignedMembers && ! $hasUnassignedMembers;
+            // Sync all assigned groups even if some students are still unassigned.
+            $canPublishGroups = $hasAssignedMembers;
         }
 
         DB::transaction(function () use ($projectWeek, $draft, $canPublishGroups): void {
@@ -676,6 +678,10 @@ class TeacherProjectWeekController extends Controller
                 $projectWeek->publishedGroups()->delete();
 
                 foreach ($draft?->groups ?? [] as $draftGroup) {
+                    if ($draftGroup->project_assignment_id === null) {
+                        continue;
+                    }
+
                     $publishedGroup = ProjectWeekPublishedGroup::query()->create([
                         'project_week_id' => $projectWeek->id,
                         'project_assignment_id' => $draftGroup->project_assignment_id,
@@ -701,6 +707,11 @@ class TeacherProjectWeekController extends Controller
             $redirect->with(
                 'warning',
                 'Projectweek is gepubliceerd voor inschrijvingen. Groepen zijn nog niet gepubliceerd omdat de conceptindeling nog niet volledig is.',
+            );
+        } elseif ($hasUnassignedMembers) {
+            $redirect->with(
+                'warning',
+                'Toegewezen groepen zijn gepubliceerd. Studenten in "Nog niet ingedeeld" zijn niet meegenomen tot ze handmatig zijn geplaatst.',
             );
         }
 
