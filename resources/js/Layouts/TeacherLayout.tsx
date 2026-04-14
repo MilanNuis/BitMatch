@@ -4,6 +4,8 @@ import {
     FolderKanban,
     School,
     UserCircle,
+    UserRoundCog,
+    Users,
 } from "lucide-react";
 import { PropsWithChildren, ReactNode } from "react";
 import { PageProps } from "@/types";
@@ -45,6 +47,18 @@ const navItems = [
         href: "teacher.classes.index",
         icon: School,
         match: "teacher.classes.*",
+    },
+    {
+        label: "Studenten",
+        href: "teacher.students.index",
+        icon: Users,
+        match: "teacher.students.*",
+    },
+    {
+        label: "Docenten",
+        href: "teacher.teachers.index",
+        icon: UserRoundCog,
+        match: "teacher.teachers.*",
     },
 ];
 

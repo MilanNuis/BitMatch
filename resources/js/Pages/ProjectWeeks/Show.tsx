@@ -4,7 +4,7 @@ import { Button } from "@/Components/ui/button";
 import { Card, CardContent } from "@/Components/ui/card";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
 import { Head, Link, router, useForm, usePage } from "@inertiajs/react";
-import { CalendarDays } from "lucide-react";
+import { CalendarDays, UsersRound } from "lucide-react";
 import { FormEventHandler } from "react";
 
 type Assignment = {
@@ -330,59 +330,66 @@ export default function Show({
                                     beschikbaar.
                                 </p>
                             ) : (
-                                <div className="space-y-3">
-                                    {projectWeek.published_groups.map(
-                                        (group) => (
+                                <div className="space-y-4">
+                                    {projectWeek.published_groups.map((group) => {
+                                        const isOwnGroup = group.members.some(
+                                            (member) =>
+                                                member.email ===
+                                                auth.user?.email,
+                                        );
+
+                                        return (
                                             <div
                                                 key={group.id}
-                                                className="rounded-xl border border-[#e5e5e5] bg-white p-4"
+                                                className={`rounded-2xl border p-5 ${
+                                                    isOwnGroup
+                                                        ? "border-[#eadfb0] bg-[#fffdf6] shadow-[0_0_0_1px_rgba(244,196,0,0.18)]"
+                                                        : "border-[#e5e5e5] bg-white"
+                                                }`}
                                             >
-                                                <p className="text-lg font-semibold text-[#171717]">
-                                                    {group.name}
-                                                </p>
-                                                {group.assignment_name && (
-                                                    <p className="text-sm text-[#6b7280]">
-                                                        Opdracht:{" "}
-                                                        {group.assignment_name}
-                                                    </p>
-                                                )}
-                                                <ul className="mt-2 space-y-1 text-sm text-[#171717]">
+                                                <div className="flex items-start justify-between gap-3">
+                                                    <div>
+                                                        <p className="text-3xl font-semibold text-[#171717]">
+                                                            {group.assignment_name ??
+                                                                group.name}
+                                                        </p>
+                                                        {group.assignment_name && (
+                                                            <p className="mt-1 text-sm text-[#6b7280]">
+                                                                {group.name}
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                    {isOwnGroup && (
+                                                        <Badge className="rounded-full bg-[#f8f0c8] px-3 py-1 text-xs font-semibold text-[#6f5a00] hover:bg-[#f8f0c8]">
+                                                            Jouw groep
+                                                        </Badge>
+                                                    )}
+                                                </div>
+
+                                                <div className="mt-4 flex flex-wrap gap-2">
                                                     {group.members.map(
                                                         (member) => (
-                                                            <li
+                                                            <span
                                                                 key={`${group.id}-${member.id}`}
+                                                                className="inline-flex items-center gap-2 rounded-xl bg-[#eeedf3] px-3 py-2 text-sm font-medium text-[#171717]"
                                                             >
-                                                                {member.email ===
-                                                                auth.user
-                                                                    ?.email ? (
-                                                                    <>
-                                                                        {
-                                                                            member.name
-                                                                        }{" "}
-                                                                        {
-                                                                            member.developer_type
-                                                                        }{" "}
-                                                                        (Jij)
-                                                                    </>
-                                                                ) : (
-                                                                    <>
-                                                                        {
-                                                                            member.name
-                                                                        }
-                                                                        (
-                                                                        {
-                                                                            member.developer_type
-                                                                        }
-                                                                        )
-                                                                    </>
-                                                                )}
-                                                            </li>
+                                                                <UsersRound className="h-4 w-4 text-[#6b7280]" />
+                                                                <span>
+                                                                    {member.name ??
+                                                                        "Onbekende student"}
+                                                                    {member.email ===
+                                                                    auth.user
+                                                                        ?.email
+                                                                        ? " (Jij)"
+                                                                        : ""}
+                                                                </span>
+                                                            </span>
                                                         ),
                                                     )}
-                                                </ul>
+                                                </div>
                                             </div>
-                                        ),
-                                    )}
+                                        );
+                                    })}
                                 </div>
                             )}
                         </CardContent>

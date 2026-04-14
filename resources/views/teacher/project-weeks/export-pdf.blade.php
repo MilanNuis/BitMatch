@@ -123,7 +123,6 @@
     <div class="header">
         <div class="brand"><span class="brand-bit">Bit</span><span class="brand-match">Match</span></div>
         <h1 class="title">Groepjes per opdracht - {{ $projectWeek->name }}</h1>
-        <p class="meta">Geexporteerd op {{ $exportedAt->format('d-m-Y H:i') }}</p>
     </div>
 
     @foreach ($assignmentGroups as $entry)

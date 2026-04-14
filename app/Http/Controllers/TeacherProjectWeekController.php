@@ -76,6 +76,151 @@ class TeacherProjectWeekController extends Controller
         ]);
     }
 
+    public function studentsIndex(): Response
+    {
+        $search = trim((string) request()->query('search', ''));
+        $classId = request()->query('class_id');
+
+        $studentsPaginator = User::query()
+            ->where('is_teacher', false)
+            ->with('classroom:id,name')
+            ->when($search !== '', function ($query) use ($search): void {
+                $query->where(function ($builder) use ($search): void {
+                    $builder
+                        ->where('name', 'like', '%'.$search.'%')
+                        ->orWhere('email', 'like', '%'.$search.'%')
+                        ->orWhere('student_number', 'like', '%'.$search.'%');
+                });
+            })
+            ->when(is_numeric($classId), fn ($query) => $query->where('class_id', (int) $classId))
+            ->orderBy('name')
+            ->paginate(10)
+            ->withQueryString();
+
+        $students = $studentsPaginator
+            ->getCollection()
+            ->map(fn (User $student): array => [
+                'id' => $student->id,
+                'name' => $student->name,
+                'email' => $student->email,
+                'student_number' => $student->student_number,
+                'developer_type' => $student->developer_type,
+                'class_id' => $student->class_id,
+                'class_name' => $student->classroom?->name,
+            ]);
+
+        return Inertia::render('Teacher/Students/Index', [
+            'students' => $students->values(),
+            'pagination' => [
+                'current_page' => $studentsPaginator->currentPage(),
+                'last_page' => $studentsPaginator->lastPage(),
+                'per_page' => $studentsPaginator->perPage(),
+                'total' => $studentsPaginator->total(),
+            ],
+            'filters' => [
+                'search' => $search,
+                'class_id' => is_numeric($classId) ? (string) $classId : '',
+            ],
+            'classes' => Classroom::query()->orderBy('name')->get(['id', 'name']),
+            'developerTypes' => array_values(config('onboarding.developer_types', [])),
+            'metrics' => $this->metrics(),
+        ]);
+    }
+
+    public function teachersIndex(): Response
+    {
+        $teachers = User::query()
+            ->where('is_teacher', true)
+            ->orderBy('name')
+            ->get(['id', 'name', 'email'])
+            ->map(fn (User $teacher): array => [
+                'id' => $teacher->id,
+                'name' => $teacher->name,
+                'email' => $teacher->email,
+            ]);
+
+        return Inertia::render('Teacher/Teachers/Index', [
+            'teachers' => $teachers->values(),
+            'metrics' => $this->metrics(),
+        ]);
+    }
+
+    public function storeTeacher(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:users,email'],
+        ]);
+
+        User::query()->create([
+            'name' => $validated['name'],
+            'email' => $validated['email'],
+            'student_number' => 'teacher-'.Str::lower(Str::random(10)),
+            'password' => Str::random(32),
+            'is_teacher' => true,
+            'onboarding_completed_at' => now(),
+        ]);
+
+        return back()->with('status', 'Docent aangemaakt.');
+    }
+
+    public function storeStudent(Request $request): RedirectResponse
+    {
+        $developerTypes = array_values(config('onboarding.developer_types', []));
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:users,email'],
+            'student_number' => ['required', 'string', 'max:50', 'unique:users,student_number'],
+            'developer_type' => ['required', 'string', Rule::in($developerTypes)],
+            'class_id' => ['required', 'integer', 'exists:classes,id'],
+            'password' => ['required', 'string', 'min:8'],
+        ]);
+
+        User::query()->create([
+            'name' => $validated['name'],
+            'email' => $validated['email'],
+            'student_number' => $validated['student_number'],
+            'developer_type' => $validated['developer_type'],
+            'class_id' => (int) $validated['class_id'],
+            'password' => $validated['password'],
+            'is_teacher' => false,
+            'onboarding_completed_at' => now(),
+        ]);
+
+        return back()->with('status', 'Student aangemaakt.');
+    }
+
+    public function updateStudent(Request $request, User $student): RedirectResponse
+    {
+        abort_if($student->is_teacher, 404);
+
+        $developerTypes = array_values(config('onboarding.developer_types', []));
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'string', 'lowercase', 'email', 'max:255', Rule::unique('users', 'email')->ignore($student->id)],
+            'student_number' => ['required', 'string', 'max:50', Rule::unique('users', 'student_number')->ignore($student->id)],
+            'developer_type' => ['required', 'string', Rule::in($developerTypes)],
+            'class_id' => ['required', 'integer', 'exists:classes,id'],
+            'password' => ['nullable', 'string', 'min:8'],
+        ]);
+
+        $student->fill([
+            'name' => $validated['name'],
+            'email' => $validated['email'],
+            'student_number' => $validated['student_number'],
+            'developer_type' => $validated['developer_type'],
+            'class_id' => (int) $validated['class_id'],
+        ]);
+
+        if (filled($validated['password'] ?? null)) {
+            $student->password = $validated['password'];
+        }
+
+        $student->save();
+
+        return back()->with('status', 'Student bijgewerkt.');
+    }
+
     public function storeWeek(Request $request): RedirectResponse
     {
         $validated = $request->validate([
