@@ -355,12 +355,15 @@ export default function Show({
                                                                 {member.email ===
                                                                 auth.user
                                                                     ?.email ? (
-                                                                    <Badge
-                                                                        variant="outline"
-                                                                        className="bg-[#f7f7f7] text-[#171717]"
-                                                                    >
-                                                                        Jij
-                                                                    </Badge>
+                                                                    <>
+                                                                        {
+                                                                            member.name
+                                                                        }{" "}
+                                                                        {
+                                                                            member.developer_type
+                                                                        }{" "}
+                                                                        (Jij)
+                                                                    </>
                                                                 ) : (
                                                                     <>
                                                                         {
