@@ -50,7 +50,7 @@ export default function DroppableGroupColumn({
                         id={`student-${member.user_id}`}
                         name={member.name ?? 'Onbekend'}
                         email={member.email ?? '-'}
-                        className={member.class_name ?? null}
+                        className={member.class_name ?? undefined}
                         developerType={member.developer_type}
                     />
                 ))}

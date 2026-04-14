@@ -11,6 +11,7 @@ import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { FormEventHandler, useEffect, useState } from 'react';
 import { toast } from 'sonner';
+import { PageProps } from '@/types';
 
 type Attachment = { name: string; url: string };
 type Assignment = {
@@ -78,7 +79,7 @@ export default function TeacherProjectWeekShow({
     classes: Classroom[];
     draft: { id: number; groups: DraftGroup[] } | null;
 }) {
-    const page = usePage<{ flash?: { warning?: string } }>();
+    const page = usePage<PageProps<{ flash?: { warning?: string } }>>();
     const [studentQuery, setStudentQuery] = useState("");
     const [dragError, setDragError] = useState<string | null>(null);
     const [studentSuggestions, setStudentSuggestions] = useState<StudentSuggestion[]>(students);
@@ -165,18 +166,17 @@ export default function TeacherProjectWeekShow({
 
     const submitGroup: FormEventHandler = (event) => {
         event.preventDefault();
-        groupForm
-            .transform((data) => ({
-                ...data,
-                project_assignment_id: data.project_assignment_id ? Number(data.project_assignment_id) : null,
-            }))
-            .post(route("teacher.project-weeks.draft-groups.store", projectWeek.id), {
-                onSuccess: () => {
-                    groupForm.reset();
-                    toast.success("Groep toegevoegd.");
-                },
-                onError: () => toast.error("Groep toevoegen mislukt."),
-            });
+        groupForm.transform((data) => ({
+            ...data,
+            project_assignment_id: data.project_assignment_id ? Number(data.project_assignment_id) : null,
+        }));
+        groupForm.post(route("teacher.project-weeks.draft-groups.store", projectWeek.id), {
+            onSuccess: () => {
+                groupForm.reset();
+                toast.success("Groep toegevoegd.");
+            },
+            onError: () => toast.error("Groep toevoegen mislukt."),
+        });
     };
 
     useEffect(() => {
@@ -335,26 +335,25 @@ export default function TeacherProjectWeekShow({
         const nextGroups = moveMemberLocally(previousGroups, userId, toGroupId);
         setLocalGroups(nextGroups);
 
-        moveForm
-            .transform(() => ({
-                user_id: userId,
-                to_group_id: toGroupId,
-            }))
-            .post(route("teacher.project-weeks.draft-members.move", projectWeek.id), {
-                preserveScroll: true,
-                onError: (errors) => {
-                    setLocalGroups(previousGroups);
-                    const message =
-                        (errors as Record<string, string>).move_member ??
-                            "Verplaatsen is niet gelukt. Probeer opnieuw.";
-                    setDragError(message);
-                    toast.error(message);
-                },
-                onSuccess: () => {
-                    setDragError(null);
-                    toast.success("Student verplaatst.");
-                },
-            });
+        moveForm.transform(() => ({
+            user_id: userId,
+            to_group_id: toGroupId,
+        }));
+        moveForm.post(route("teacher.project-weeks.draft-members.move", projectWeek.id), {
+            preserveScroll: true,
+            onError: (errors: Record<string, string>) => {
+                setLocalGroups(previousGroups);
+                const message =
+                    errors.move_member ??
+                        "Verplaatsen is niet gelukt. Probeer opnieuw.";
+                setDragError(message);
+                toast.error(message);
+            },
+            onSuccess: () => {
+                setDragError(null);
+                toast.success("Student verplaatst.");
+            },
+        });
     };
 
     const maxPreference = Math.max(
@@ -603,22 +602,21 @@ export default function TeacherProjectWeekShow({
                                             if (!userId || !toGroupId) return;
                                             const previous = localGroups;
                                             setLocalGroups(moveMemberLocally(previous, userId, toGroupId));
-                                            moveForm
-                                                .transform(() => ({ user_id: userId, to_group_id: toGroupId }))
-                                                .post(route("teacher.project-weeks.draft-members.move", projectWeek.id), {
-                                                    preserveScroll: true,
-                                                    onError: (errors) => {
-                                                        setLocalGroups(previous);
-                                                        setDragError((errors as Record<string, string>).move_member ?? "Verplaatsen mislukt.");
-                                                    },
-                                                });
+                                            moveForm.transform(() => ({ user_id: userId, to_group_id: toGroupId }));
+                                            moveForm.post(route("teacher.project-weeks.draft-members.move", projectWeek.id), {
+                                                preserveScroll: true,
+                                                onError: (errors: Record<string, string>) => {
+                                                    setLocalGroups(previous);
+                                                    setDragError(errors.move_member ?? "Verplaatsen mislukt.");
+                                                },
+                                            });
                                         }}
                                     >
                                         Verplaats student
                                     </Button>
                                 </div>
                             </div>
-                            <InputError className="md:col-span-3" message={moveForm.errors.move_member} />
+                            <InputError className="md:col-span-3" message={(moveForm.errors as Record<string, string>).move_member} />
                             {dragError && (
                                 <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
                                     {dragError}
