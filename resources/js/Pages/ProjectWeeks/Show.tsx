@@ -1,11 +1,11 @@
-import InputError from '@/Components/InputError';
-import { Badge } from '@/Components/ui/badge';
-import { Button } from '@/Components/ui/button';
-import { Card, CardContent } from '@/Components/ui/card';
-import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
-import { Head, Link, router, useForm } from '@inertiajs/react';
-import { CalendarDays } from 'lucide-react';
-import { FormEventHandler } from 'react';
+import InputError from "@/Components/InputError";
+import { Badge } from "@/Components/ui/badge";
+import { Button } from "@/Components/ui/button";
+import { Card, CardContent } from "@/Components/ui/card";
+import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
+import { Head, Link, router, useForm, usePage } from "@inertiajs/react";
+import { CalendarDays } from "lucide-react";
+import { FormEventHandler } from "react";
 
 type Assignment = {
     id: number;
@@ -50,15 +50,23 @@ export default function Show({
     projectWeek: ProjectWeek;
     userPreferences: { first: number | null; second: number | null };
 }) {
+    const auth = usePage().props.auth;
     const { data, setData, processing, errors } = useForm({
-        first_preference: userPreferences.first ? String(userPreferences.first) : '',
-        second_preference: userPreferences.second ? String(userPreferences.second) : '',
+        first_preference: userPreferences.first
+            ? String(userPreferences.first)
+            : "",
+        second_preference: userPreferences.second
+            ? String(userPreferences.second)
+            : "",
     });
 
     const submit: FormEventHandler = (event) => {
         event.preventDefault();
 
-        const preferences: Array<{ rank: number; project_assignment_id: number }> = [];
+        const preferences: Array<{
+            rank: number;
+            project_assignment_id: number;
+        }> = [];
 
         if (data.first_preference) {
             preferences.push({
@@ -74,7 +82,7 @@ export default function Show({
             });
         }
 
-        router.post(route('project-weeks.preferences.store', projectWeek.id), {
+        router.post(route("project-weeks.preferences.store", projectWeek.id), {
             preferences,
         });
     };
@@ -101,14 +109,19 @@ export default function Show({
                             <div className="flex items-center gap-2 text-sm text-[#6b7280]">
                                 <CalendarDays className="h-4 w-4" />
                                 <span>
-                                    {projectWeek.start_date} – {projectWeek.end_date}
+                                    {projectWeek.start_date} –{" "}
+                                    {projectWeek.end_date}
                                 </span>
                             </div>
 
-                            <p className="text-base text-[#6b7280]">{projectWeek.description}</p>
+                            <p className="text-base text-[#6b7280]">
+                                {projectWeek.description}
+                            </p>
 
                             <div className="flex items-center gap-3">
-                                <Badge variant="outline">{projectWeek.client_name}</Badge>
+                                <Badge variant="outline">
+                                    {projectWeek.client_name}
+                                </Badge>
                                 <span className="text-sm text-[#6b7280]">
                                     De groepen zijn nog niet ingedeeld.
                                 </span>
@@ -120,28 +133,31 @@ export default function Show({
                                         Weekbestanden
                                     </h3>
                                     <div className="flex flex-wrap gap-2">
-                                        {projectWeek.attachments.map((attachment) => (
-                                            <a
-                                                key={attachment.url}
-                                                href={attachment.url}
-                                                target="_blank"
-                                                rel="noreferrer"
-                                                className="inline-flex rounded-lg border border-[#d8d8d8] px-3 py-1.5 text-sm text-[#171717] hover:bg-[#f7f7f7]"
-                                            >
-                                                {attachment.name}
-                                            </a>
-                                        ))}
+                                        {projectWeek.attachments.map(
+                                            (attachment) => (
+                                                <a
+                                                    key={attachment.url}
+                                                    href={attachment.url}
+                                                    target="_blank"
+                                                    rel="noreferrer"
+                                                    className="inline-flex rounded-lg border border-[#d8d8d8] px-3 py-1.5 text-sm text-[#171717] hover:bg-[#f7f7f7]"
+                                                >
+                                                    {attachment.name}
+                                                </a>
+                                            ),
+                                        )}
                                     </div>
                                 </div>
                             )}
-
                         </CardContent>
                     </Card>
 
                     <Card>
                         <CardContent className="space-y-4 p-6 md:p-8">
                             <div>
-                                <h3 className="text-3xl font-bold text-[#171717]">Opdrachten</h3>
+                                <h3 className="text-3xl font-bold text-[#171717]">
+                                    Opdrachten
+                                </h3>
                                 <p className="mt-1 text-sm text-[#6b7280]">
                                     Kies optioneel je voorkeur 1 en 2.
                                 </p>
@@ -160,7 +176,10 @@ export default function Show({
                                                 </p>
                                                 {assignment.contact_person && (
                                                     <p className="mt-1 text-sm text-[#6b7280]">
-                                                        Contactpersoon: {assignment.contact_person}
+                                                        Contactpersoon:{" "}
+                                                        {
+                                                            assignment.contact_person
+                                                        }
                                                     </p>
                                                 )}
                                                 <p className="mt-1 text-sm text-[#6b7280]">
@@ -175,23 +194,31 @@ export default function Show({
                                                     Bestanden downloaden
                                                 </h4>
                                                 <div className="flex flex-wrap gap-2">
-                                                    {assignment.attachments.map((attachment) => (
-                                                        <a
-                                                            key={`${assignment.id}-${attachment.url}`}
-                                                            href={attachment.url}
-                                                            download
-                                                            className="inline-flex rounded-lg border border-[#d8d8d8] px-3 py-1.5 text-sm text-[#171717] hover:bg-[#f7f7f7]"
-                                                        >
-                                                            Download {attachment.name}
-                                                        </a>
-                                                    ))}
+                                                    {assignment.attachments.map(
+                                                        (attachment) => (
+                                                            <a
+                                                                key={`${assignment.id}-${attachment.url}`}
+                                                                href={
+                                                                    attachment.url
+                                                                }
+                                                                download
+                                                                className="inline-flex rounded-lg border border-[#d8d8d8] px-3 py-1.5 text-sm text-[#171717] hover:bg-[#f7f7f7]"
+                                                            >
+                                                                Download{" "}
+                                                                {
+                                                                    attachment.name
+                                                                }
+                                                            </a>
+                                                        ),
+                                                    )}
                                                 </div>
                                             </div>
                                         )}
 
                                         <p className="mt-4 text-sm font-medium text-[#6b7280]">
-                                            {assignment.preference_count} student(en) hebben hier
-                                            voorkeur voor gekozen.
+                                            {assignment.preference_count}{" "}
+                                            student(en) hebben hier voorkeur
+                                            voor gekozen.
                                         </p>
                                     </div>
                                 ))}
@@ -211,15 +238,25 @@ export default function Show({
                                             className="h-11 w-full rounded-xl border border-[#d9d9d9] px-3 text-sm"
                                             value={data.first_preference}
                                             onChange={(event) =>
-                                                setData('first_preference', event.target.value)
+                                                setData(
+                                                    "first_preference",
+                                                    event.target.value,
+                                                )
                                             }
                                         >
-                                            <option value="">Geen voorkeur</option>
-                                            {projectWeek.assignments.map((assignment) => (
-                                                <option key={assignment.id} value={assignment.id}>
-                                                    {assignment.name}
-                                                </option>
-                                            ))}
+                                            <option value="">
+                                                Geen voorkeur
+                                            </option>
+                                            {projectWeek.assignments.map(
+                                                (assignment) => (
+                                                    <option
+                                                        key={assignment.id}
+                                                        value={assignment.id}
+                                                    >
+                                                        {assignment.name}
+                                                    </option>
+                                                ),
+                                            )}
                                         </select>
                                     </div>
 
@@ -235,15 +272,25 @@ export default function Show({
                                             className="h-11 w-full rounded-xl border border-[#d9d9d9] px-3 text-sm"
                                             value={data.second_preference}
                                             onChange={(event) =>
-                                                setData('second_preference', event.target.value)
+                                                setData(
+                                                    "second_preference",
+                                                    event.target.value,
+                                                )
                                             }
                                         >
-                                            <option value="">Geen voorkeur</option>
-                                            {projectWeek.assignments.map((assignment) => (
-                                                <option key={assignment.id} value={assignment.id}>
-                                                    {assignment.name}
-                                                </option>
-                                            ))}
+                                            <option value="">
+                                                Geen voorkeur
+                                            </option>
+                                            {projectWeek.assignments.map(
+                                                (assignment) => (
+                                                    <option
+                                                        key={assignment.id}
+                                                        value={assignment.id}
+                                                    >
+                                                        {assignment.name}
+                                                    </option>
+                                                ),
+                                            )}
                                         </select>
                                     </div>
                                 </div>
@@ -251,16 +298,21 @@ export default function Show({
                                 <InputError
                                     className="mt-2"
                                     message={
-                                        (errors as Record<string, string>).preferences ??
+                                        (errors as Record<string, string>)
+                                            .preferences ??
                                         errors.first_preference ??
                                         errors.second_preference
                                     }
                                 />
 
                                 <div className="flex items-center gap-3">
-                                    <Button disabled={processing}>Voorkeuren opslaan</Button>
+                                    <Button disabled={processing}>
+                                        Voorkeuren opslaan
+                                    </Button>
                                     <Button variant="outline" asChild>
-                                        <Link href={route('dashboard')}>Terug naar projectweken</Link>
+                                        <Link href={route("dashboard")}>
+                                            Terug naar projectweken
+                                        </Link>
                                     </Button>
                                 </div>
                             </form>
@@ -269,35 +321,65 @@ export default function Show({
 
                     <Card>
                         <CardContent className="space-y-3 p-6 md:p-8">
-                            <h3 className="text-3xl font-bold text-[#171717]">Groepsindeling</h3>
+                            <h3 className="text-3xl font-bold text-[#171717]">
+                                Groepsindeling
+                            </h3>
                             {projectWeek.published_groups.length === 0 ? (
                                 <p className="text-sm text-[#6b7280]">
-                                    Er is nog geen gepubliceerde groepsindeling beschikbaar.
+                                    Er is nog geen gepubliceerde groepsindeling
+                                    beschikbaar.
                                 </p>
                             ) : (
                                 <div className="space-y-3">
-                                    {projectWeek.published_groups.map((group) => (
-                                        <div
-                                            key={group.id}
-                                            className="rounded-xl border border-[#e5e5e5] bg-white p-4"
-                                        >
-                                            <p className="text-lg font-semibold text-[#171717]">
-                                                {group.name}
-                                            </p>
-                                            {group.assignment_name && (
-                                                <p className="text-sm text-[#6b7280]">
-                                                    Opdracht: {group.assignment_name}
+                                    {projectWeek.published_groups.map(
+                                        (group) => (
+                                            <div
+                                                key={group.id}
+                                                className="rounded-xl border border-[#e5e5e5] bg-white p-4"
+                                            >
+                                                <p className="text-lg font-semibold text-[#171717]">
+                                                    {group.name}
                                                 </p>
-                                            )}
-                                            <ul className="mt-2 space-y-1 text-sm text-[#171717]">
-                                                {group.members.map((member) => (
-                                                    <li key={`${group.id}-${member.id}`}>
-                                                        {member.name} ({member.email})
-                                                    </li>
-                                                ))}
-                                            </ul>
-                                        </div>
-                                    ))}
+                                                {group.assignment_name && (
+                                                    <p className="text-sm text-[#6b7280]">
+                                                        Opdracht:{" "}
+                                                        {group.assignment_name}
+                                                    </p>
+                                                )}
+                                                <ul className="mt-2 space-y-1 text-sm text-[#171717]">
+                                                    {group.members.map(
+                                                        (member) => (
+                                                            <li
+                                                                key={`${group.id}-${member.id}`}
+                                                            >
+                                                                {member.email ===
+                                                                auth.user
+                                                                    ?.email ? (
+                                                                    <Badge
+                                                                        variant="outline"
+                                                                        className="bg-[#f7f7f7] text-[#171717]"
+                                                                    >
+                                                                        Jij
+                                                                    </Badge>
+                                                                ) : (
+                                                                    <>
+                                                                        {
+                                                                            member.name
+                                                                        }
+                                                                        (
+                                                                        {
+                                                                            member.developer_type
+                                                                        }
+                                                                        )
+                                                                    </>
+                                                                )}
+                                                            </li>
+                                                        ),
+                                                    )}
+                                                </ul>
+                                            </div>
+                                        ),
+                                    )}
                                 </div>
                             )}
                         </CardContent>
