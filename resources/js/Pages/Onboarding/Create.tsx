@@ -41,7 +41,7 @@ export default function OnboardingCreate({
 
     const { data, setData, post, processing, errors } = useForm({
         name: initialName ?? '',
-        developer_type: 'fullstack',
+        developer_type: '',
         class_id: initialClassId ? String(initialClassId) : '',
         skills:
             initialSkills.length > 0
@@ -201,6 +201,28 @@ export default function OnboardingCreate({
                                     </div>
                                     <div className="mt-6">
                                         <label
+                                            htmlFor="developer_type"
+                                            className="mb-2 block text-base font-semibold text-[#171717]"
+                                        >
+                                            Wat voor developer ben je?
+                                        </label>
+                                        <select
+                                            id="developer_type"
+                                            value={data.developer_type}
+                                            onChange={(e) =>
+                                                setData('developer_type', e.target.value)
+                                            }
+                                            className="h-11 w-full rounded-xl border border-[#d9d9d9] px-3"
+                                        >
+                                            <option value="">Kies een rol</option>
+                                            <option value="frontend">Frontend developer</option>
+                                            <option value="backend">Backend developer</option>
+                                            <option value="fullstack">Fullstack developer</option>
+                                        </select>
+                                        <InputError className="mt-2" message={errors.developer_type} />
+                                    </div>
+                                    <div className="mt-6">
+                                        <label
                                             htmlFor="class_id"
                                             className="mb-2 block text-base font-semibold text-[#171717]"
                                         >
@@ -351,6 +373,7 @@ export default function OnboardingCreate({
                             onClick={nextStep}
                             disabled={
                                 (step === 1 && !data.name.trim()) ||
+                                (step === 1 && !data.developer_type) ||
                                 (step === 1 && !data.class_id) ||
                                 (step === 2 && data.skills.length === 0)
                             }
