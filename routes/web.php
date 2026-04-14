@@ -59,6 +59,8 @@ Route::middleware(['auth', 'onboarding', 'teacher'])->prefix('docent')->name('te
         ->name('project-weeks.draft-members.move');
     Route::post('/projectweken/{projectWeek}/publish', [TeacherProjectWeekController::class, 'publish'])
         ->name('project-weeks.publish');
+    Route::get('/projectweken/{projectWeek}/export/pdf', [TeacherProjectWeekController::class, 'exportPdf'])
+        ->name('project-weeks.export.pdf');
 });
 
 require __DIR__ . '/auth.php';

@@ -384,6 +384,12 @@ export default function TeacherProjectWeekShow({
                     <Button onClick={() => setIsGenerateDialogOpen(true)} disabled={!canGenerateDraft}>
                         Genereer groepjes
                     </Button>
+                    <Button
+                        variant="outline"
+                        onClick={() => window.open(route("teacher.project-weeks.export.pdf", projectWeek.id), "_blank")}
+                    >
+                        Export PDF
+                    </Button>
                     <Button onClick={publish} disabled={!canPublish} className="bg-[#f4c400] text-[#171717] hover:bg-[#e8b800]">
                         Publish
                     </Button>

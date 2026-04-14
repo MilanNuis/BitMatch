@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use Barryvdh\DomPDF\Facade\Pdf;
 use App\Models\Classroom;
 use App\Models\ProjectAssignment;
 use App\Models\ProjectPreference;
@@ -14,6 +15,7 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -716,6 +718,50 @@ class TeacherProjectWeekController extends Controller
         }
 
         return $redirect;
+    }
+
+    public function exportPdf(ProjectWeek $projectWeek): HttpResponse
+    {
+        $projectWeek->load('assignments:id,project_week_id,name,max_students');
+
+        $draft = ProjectWeekGroupDraft::query()
+            ->where('project_week_id', $projectWeek->id)
+            ->with([
+                'groups.assignment:id,name,max_students',
+                'groups.members.user:id,name,email,developer_type',
+            ])
+            ->first();
+
+        $assignmentGroups = $projectWeek->assignments
+            ->map(function (ProjectAssignment $assignment) use ($draft): array {
+                $groups = collect($draft?->groups ?? [])
+                    ->filter(fn (ProjectWeekDraftGroup $group): bool => $group->project_assignment_id === $assignment->id)
+                    ->values();
+
+                return [
+                    'assignment' => $assignment,
+                    'groups' => $groups,
+                ];
+            })
+            ->values();
+
+        $unassignedGroups = collect($draft?->groups ?? [])
+            ->filter(fn (ProjectWeekDraftGroup $group): bool => $group->project_assignment_id === null)
+            ->values();
+
+        $pdf = Pdf::loadView('teacher.project-weeks.export-pdf', [
+            'projectWeek' => $projectWeek,
+            'assignmentGroups' => $assignmentGroups,
+            'unassignedGroups' => $unassignedGroups,
+            'exportedAt' => now(),
+        ])->setPaper('a4');
+
+        $safeWeekName = Str::slug($projectWeek->name);
+        if ($safeWeekName === '') {
+            $safeWeekName = 'projectweek-'.$projectWeek->id;
+        }
+
+        return $pdf->download('bitmatch-groepjes-'.$safeWeekName.'.pdf');
     }
 
     private function studentsForWeek(ProjectWeek $projectWeek): Collection
