@@ -1,0 +1,309 @@
+import InputError from '@/Components/InputError';
+import { Badge } from '@/Components/ui/badge';
+import { Button } from '@/Components/ui/button';
+import { Card, CardContent } from '@/Components/ui/card';
+import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
+import { Head, Link, router, useForm } from '@inertiajs/react';
+import { CalendarDays } from 'lucide-react';
+import { FormEventHandler } from 'react';
+
+type Assignment = {
+    id: number;
+    name: string;
+    description: string;
+    contact_person: string | null;
+    attachments: Attachment[];
+    preference_count: number;
+};
+
+type Attachment = {
+    name: string;
+    url: string;
+};
+
+type ProjectWeek = {
+    id: number;
+    name: string;
+    description: string;
+    client_name: string;
+    start_date: string;
+    end_date: string;
+    attachments: Attachment[];
+    assignments: Assignment[];
+    published_groups: Array<{
+        id: number;
+        name: string;
+        assignment_name: string | null;
+        members: Array<{
+            id: number;
+            name: string | null;
+            email: string | null;
+            developer_type: string | null;
+        }>;
+    }>;
+};
+
+export default function Show({
+    projectWeek,
+    userPreferences,
+}: {
+    projectWeek: ProjectWeek;
+    userPreferences: { first: number | null; second: number | null };
+}) {
+    const { data, setData, processing, errors } = useForm({
+        first_preference: userPreferences.first ? String(userPreferences.first) : '',
+        second_preference: userPreferences.second ? String(userPreferences.second) : '',
+    });
+
+    const submit: FormEventHandler = (event) => {
+        event.preventDefault();
+
+        const preferences: Array<{ rank: number; project_assignment_id: number }> = [];
+
+        if (data.first_preference) {
+            preferences.push({
+                rank: 1,
+                project_assignment_id: Number(data.first_preference),
+            });
+        }
+
+        if (data.second_preference) {
+            preferences.push({
+                rank: 2,
+                project_assignment_id: Number(data.second_preference),
+            });
+        }
+
+        router.post(route('project-weeks.preferences.store', projectWeek.id), {
+            preferences,
+        });
+    };
+
+    return (
+        <AuthenticatedLayout
+            header={
+                <h2 className="text-xl font-semibold leading-tight text-gray-800">
+                    {projectWeek.name}
+                </h2>
+            }
+        >
+            <Head title={projectWeek.name} />
+
+            <div className="py-12">
+                <div className="mx-auto max-w-7xl space-y-6 sm:px-6 lg:px-8">
+                    <Card>
+                        <CardContent className="space-y-4 p-6 md:p-8">
+                            <div className="flex items-center gap-3 text-sm font-semibold text-[#171717]">
+                                <span aria-hidden="true">←</span>
+                                <span>{projectWeek.name}</span>
+                            </div>
+
+                            <div className="flex items-center gap-2 text-sm text-[#6b7280]">
+                                <CalendarDays className="h-4 w-4" />
+                                <span>
+                                    {projectWeek.start_date} – {projectWeek.end_date}
+                                </span>
+                            </div>
+
+                            <p className="text-base text-[#6b7280]">{projectWeek.description}</p>
+
+                            <div className="flex items-center gap-3">
+                                <Badge variant="outline">{projectWeek.client_name}</Badge>
+                                <span className="text-sm text-[#6b7280]">
+                                    De groepen zijn nog niet ingedeeld.
+                                </span>
+                            </div>
+
+                            {projectWeek.attachments.length > 0 && (
+                                <div>
+                                    <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-[#171717]">
+                                        Weekbestanden
+                                    </h3>
+                                    <div className="flex flex-wrap gap-2">
+                                        {projectWeek.attachments.map((attachment) => (
+                                            <a
+                                                key={attachment.url}
+                                                href={attachment.url}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                className="inline-flex rounded-lg border border-[#d8d8d8] px-3 py-1.5 text-sm text-[#171717] hover:bg-[#f7f7f7]"
+                                            >
+                                                {attachment.name}
+                                            </a>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+
+                        </CardContent>
+                    </Card>
+
+                    <Card>
+                        <CardContent className="space-y-4 p-6 md:p-8">
+                            <div>
+                                <h3 className="text-3xl font-bold text-[#171717]">Opdrachten</h3>
+                                <p className="mt-1 text-sm text-[#6b7280]">
+                                    Kies optioneel je voorkeur 1 en 2.
+                                </p>
+                            </div>
+
+                            <div className="space-y-3">
+                                {projectWeek.assignments.map((assignment) => (
+                                    <div
+                                        key={assignment.id}
+                                        className="rounded-2xl border border-[#e5e5e5] bg-white p-5"
+                                    >
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div>
+                                                <p className="text-2xl font-semibold text-[#171717]">
+                                                    {assignment.name}
+                                                </p>
+                                                {assignment.contact_person && (
+                                                    <p className="mt-1 text-sm text-[#6b7280]">
+                                                        Contactpersoon: {assignment.contact_person}
+                                                    </p>
+                                                )}
+                                                <p className="mt-1 text-sm text-[#6b7280]">
+                                                    {assignment.description}
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        {assignment.attachments.length > 0 && (
+                                            <div className="mt-4">
+                                                <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-[#6b7280]">
+                                                    Bestanden downloaden
+                                                </h4>
+                                                <div className="flex flex-wrap gap-2">
+                                                    {assignment.attachments.map((attachment) => (
+                                                        <a
+                                                            key={`${assignment.id}-${attachment.url}`}
+                                                            href={attachment.url}
+                                                            download
+                                                            className="inline-flex rounded-lg border border-[#d8d8d8] px-3 py-1.5 text-sm text-[#171717] hover:bg-[#f7f7f7]"
+                                                        >
+                                                            Download {attachment.name}
+                                                        </a>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        <p className="mt-4 text-sm font-medium text-[#6b7280]">
+                                            {assignment.preference_count} student(en) hebben hier
+                                            voorkeur voor gekozen.
+                                        </p>
+                                    </div>
+                                ))}
+                            </div>
+
+                            <form onSubmit={submit} className="space-y-4">
+                                <div className="grid gap-4 md:grid-cols-2">
+                                    <div>
+                                        <label
+                                            htmlFor="first_preference"
+                                            className="mb-1 block text-sm font-medium text-[#171717]"
+                                        >
+                                            Voorkeur 1 (optioneel)
+                                        </label>
+                                        <select
+                                            id="first_preference"
+                                            className="h-11 w-full rounded-xl border border-[#d9d9d9] px-3 text-sm"
+                                            value={data.first_preference}
+                                            onChange={(event) =>
+                                                setData('first_preference', event.target.value)
+                                            }
+                                        >
+                                            <option value="">Geen voorkeur</option>
+                                            {projectWeek.assignments.map((assignment) => (
+                                                <option key={assignment.id} value={assignment.id}>
+                                                    {assignment.name}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label
+                                            htmlFor="second_preference"
+                                            className="mb-1 block text-sm font-medium text-[#171717]"
+                                        >
+                                            Voorkeur 2 (optioneel)
+                                        </label>
+                                        <select
+                                            id="second_preference"
+                                            className="h-11 w-full rounded-xl border border-[#d9d9d9] px-3 text-sm"
+                                            value={data.second_preference}
+                                            onChange={(event) =>
+                                                setData('second_preference', event.target.value)
+                                            }
+                                        >
+                                            <option value="">Geen voorkeur</option>
+                                            {projectWeek.assignments.map((assignment) => (
+                                                <option key={assignment.id} value={assignment.id}>
+                                                    {assignment.name}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <InputError
+                                    className="mt-2"
+                                    message={
+                                        (errors as Record<string, string>).preferences ??
+                                        errors.first_preference ??
+                                        errors.second_preference
+                                    }
+                                />
+
+                                <div className="flex items-center gap-3">
+                                    <Button disabled={processing}>Voorkeuren opslaan</Button>
+                                    <Button variant="outline" asChild>
+                                        <Link href={route('dashboard')}>Terug naar projectweken</Link>
+                                    </Button>
+                                </div>
+                            </form>
+                        </CardContent>
+                    </Card>
+
+                    <Card>
+                        <CardContent className="space-y-3 p-6 md:p-8">
+                            <h3 className="text-3xl font-bold text-[#171717]">Groepsindeling</h3>
+                            {projectWeek.published_groups.length === 0 ? (
+                                <p className="text-sm text-[#6b7280]">
+                                    Er is nog geen gepubliceerde groepsindeling beschikbaar.
+                                </p>
+                            ) : (
+                                <div className="space-y-3">
+                                    {projectWeek.published_groups.map((group) => (
+                                        <div
+                                            key={group.id}
+                                            className="rounded-xl border border-[#e5e5e5] bg-white p-4"
+                                        >
+                                            <p className="text-lg font-semibold text-[#171717]">
+                                                {group.name}
+                                            </p>
+                                            {group.assignment_name && (
+                                                <p className="text-sm text-[#6b7280]">
+                                                    Opdracht: {group.assignment_name}
+                                                </p>
+                                            )}
+                                            <ul className="mt-2 space-y-1 text-sm text-[#171717]">
+                                                {group.members.map((member) => (
+                                                    <li key={`${group.id}-${member.id}`}>
+                                                        {member.name} ({member.email})
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </CardContent>
+                    </Card>
+                </div>
+            </div>
+        </AuthenticatedLayout>
+    );
+}

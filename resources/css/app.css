@@ -1,0 +1,45 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer components {
+    .bitmatch-shell {
+        @apply min-h-screen bg-[#f3f3f3] px-4 py-8 sm:px-6;
+    }
+
+    .bitmatch-center {
+        @apply mx-auto flex w-full max-w-3xl flex-col items-center;
+    }
+
+    .bitmatch-card {
+        @apply w-full rounded-2xl border border-[#e7e7e7] bg-white p-6 shadow-sm sm:p-10;
+    }
+
+    .bitmatch-title {
+        @apply text-center text-4xl font-extrabold tracking-tight text-[#171717];
+    }
+
+    .bitmatch-subtitle {
+        @apply mt-2 text-center text-base text-[#6b7280];
+    }
+
+    .bitmatch-input {
+        @apply mt-1 block w-full rounded-xl border border-[#d9d9d9] bg-white px-4 py-3 text-sm text-[#171717] shadow-none focus:border-[#f4c400] focus:ring-[#f4c400];
+    }
+
+    .bitmatch-button-primary {
+        @apply inline-flex items-center justify-center gap-2 rounded-xl bg-[#f4c400] px-6 py-3 text-sm font-semibold text-[#171717] transition hover:bg-[#e6b900] disabled:cursor-not-allowed disabled:opacity-60;
+    }
+
+    .bitmatch-button-ghost {
+        @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold text-[#6b7280] transition hover:text-[#171717];
+    }
+
+    .bitmatch-progress-dot {
+        @apply h-2.5 w-2.5 rounded-full bg-[#d9d9d9];
+    }
+
+    .bitmatch-progress-dot-active {
+        @apply w-8 bg-[#f4c400];
+    }
+}
