@@ -53,6 +53,17 @@ type Classroom = {
     id: number;
     name: string;
 };
+type SelfServiceGroup = {
+    id: number;
+    name: string;
+    assignment_name: string | null;
+    created_by_name: string | null;
+    members: Array<{
+        id: number;
+        name: string | null;
+        email: string | null;
+    }>;
+};
 
 export default function TeacherProjectWeekShow({
     projectWeek,
@@ -60,6 +71,7 @@ export default function TeacherProjectWeekShow({
     students,
     classes,
     draft,
+    selfServiceGroups,
 }: {
     projectWeek: {
         id: number;
@@ -69,6 +81,8 @@ export default function TeacherProjectWeekShow({
         start_date: string;
         end_date: string;
         is_published: boolean;
+        grouping_mode: "teacher_managed" | "student_self_service";
+        self_group_max_students: number | null;
         assignments: Assignment[];
     };
     stats: {
@@ -78,6 +92,7 @@ export default function TeacherProjectWeekShow({
     students: Array<{ id: number; name: string; email: string; developer_type: string | null; class_id?: number | null }>;
     classes: Classroom[];
     draft: { id: number; groups: DraftGroup[] } | null;
+    selfServiceGroups: SelfServiceGroup[];
 }) {
     const page = usePage<PageProps<{ flash?: { warning?: string } }>>();
     const [studentQuery, setStudentQuery] = useState("");
@@ -124,7 +139,10 @@ export default function TeacherProjectWeekShow({
         client_name: projectWeek.client_name,
         start_date: projectWeek.start_date,
         end_date: projectWeek.end_date,
+        grouping_mode: projectWeek.grouping_mode,
+        self_group_max_students: projectWeek.self_group_max_students ? String(projectWeek.self_group_max_students) : "",
     });
+    const isSelfServiceMode = weekForm.data.grouping_mode === "student_self_service";
 
     const submitAssignment: FormEventHandler = (event) => {
         event.preventDefault();
@@ -159,6 +177,22 @@ export default function TeacherProjectWeekShow({
                     (errors as Record<string, string>).draft ??
                         (errors as Record<string, string>).class_ids ??
                         "Conceptgroepjes genereren mislukt.",
+                );
+            },
+        });
+    };
+    const fillSelfServiceGroups = () => {
+        generateForm.post(route("teacher.project-weeks.self-service.fill", projectWeek.id), {
+            preserveScroll: true,
+            onSuccess: () => {
+                setIsGenerateDialogOpen(false);
+                toast.success("Resterende studenten verwerkt.");
+            },
+            onError: (errors) => {
+                toast.error(
+                    (errors as Record<string, string>).class_ids ??
+                        (errors as Record<string, string>).fill ??
+                        "Aanvullen van self-service groepen mislukt.",
                 );
             },
         });
@@ -228,7 +262,14 @@ export default function TeacherProjectWeekShow({
 
     const submitWeek: FormEventHandler = (event) => {
         event.preventDefault();
+        weekForm.transform((data) => ({
+            ...data,
+            self_group_max_students: data.self_group_max_students
+                ? Number(data.self_group_max_students)
+                : null,
+        }));
         weekForm.patch(route("teacher.project-weeks.update", projectWeek.id), {
+            preserveScroll: true,
             onSuccess: () => toast.success("Projectweek bijgewerkt."),
             onError: () => toast.error("Projectweek bijwerken mislukt."),
         });
@@ -363,6 +404,33 @@ export default function TeacherProjectWeekShow({
     );
     const canGenerateDraft = true;
     const canPublish = hasAssignments;
+    const removeSelfServiceMember = (groupId: number, memberId: number, memberName: string | null) => {
+        if (!window.confirm(`Weet je zeker dat je ${memberName ?? "deze student"} uit het groepje wilt verwijderen?`)) {
+            return;
+        }
+        router.delete(route("project-weeks.groups.members.destroy", {
+            projectWeek: projectWeek.id,
+            group: groupId,
+            member: memberId,
+        }), {
+            preserveScroll: true,
+            onSuccess: () => toast.success("Student verwijderd uit groepje."),
+            onError: () => toast.error("Verwijderen mislukt."),
+        });
+    };
+    const deleteSelfServiceGroup = (groupId: number, groupName: string) => {
+        if (!window.confirm(`Weet je zeker dat je groep "${groupName}" wilt verwijderen?`)) {
+            return;
+        }
+        router.delete(route("project-weeks.groups.destroy", {
+            projectWeek: projectWeek.id,
+            group: groupId,
+        }), {
+            preserveScroll: true,
+            onSuccess: () => toast.success("Groep verwijderd."),
+            onError: () => toast.error("Groep verwijderen mislukt."),
+        });
+    };
 
     return (
         <TeacherLayout
@@ -377,7 +445,9 @@ export default function TeacherProjectWeekShow({
                         {projectWeek.is_published ? 'active' : 'open'}
                     </span>
                     <Button onClick={() => setIsGenerateDialogOpen(true)} disabled={!canGenerateDraft}>
-                        Genereer groepjes
+                        {projectWeek.grouping_mode === "student_self_service"
+                            ? "Vul resterende studenten in"
+                            : "Genereer groepjes"}
                     </Button>
                     <Button
                         variant="outline"
@@ -440,7 +510,36 @@ export default function TeacherProjectWeekShow({
                                     value={weekForm.data.end_date}
                                     onChange={(e) => weekForm.setData("end_date", e.target.value)}
                                 />
+                                <Select
+                                    value={weekForm.data.grouping_mode}
+                                    onChange={(e) => weekForm.setData("grouping_mode", e.target.value as "teacher_managed" | "student_self_service")}
+                                >
+                                    <option value="teacher_managed">Docent maakt groepjes</option>
+                                    <option value="student_self_service">Studenten maken zelf groepjes</option>
+                                </Select>
+                                {isSelfServiceMode && (
+                                    <Input
+                                        type="number"
+                                        min={1}
+                                        max={100}
+                                        value={weekForm.data.self_group_max_students}
+                                        onChange={(e) => weekForm.setData("self_group_max_students", e.target.value)}
+                                        placeholder="Max studenten per self-service groep (optioneel)"
+                                    />
+                                )}
                                 <div className="md:col-span-2">
+                                    <InputError
+                                        className="mb-2"
+                                        message={
+                                            weekForm.errors.name ??
+                                            weekForm.errors.description ??
+                                            weekForm.errors.client_name ??
+                                            weekForm.errors.start_date ??
+                                            weekForm.errors.end_date ??
+                                            weekForm.errors.grouping_mode ??
+                                            weekForm.errors.self_group_max_students
+                                        }
+                                    />
                                     <Button disabled={weekForm.processing}>Projectweek bijwerken</Button>
                                 </div>
                             </form>
@@ -522,136 +621,182 @@ export default function TeacherProjectWeekShow({
 
                     <Card>
                         <CardContent className="space-y-4 p-6">
-                            <div className="flex items-center justify-between">
-                                <h3 className="text-xl font-semibold">Conceptgroepjes</h3>
-                                <span className="text-sm text-[#6b7280]">Groepjes beheer je binnen deze projectweek.</span>
-                            </div>
-
-                            <form onSubmit={submitGroup} className="grid gap-3 md:grid-cols-3">
-                                <Input
-                                    placeholder="Nieuwe groepsnaam"
-                                    value={groupForm.data.name}
-                                    onChange={(e) => groupForm.setData("name", e.target.value)}
-                                />
-                                <Select
-                                    value={groupForm.data.project_assignment_id}
-                                    onChange={(e) =>
-                                        groupForm.setData("project_assignment_id", e.target.value)
-                                    }
-                                >
-                                    <option value="">Geen opdracht</option>
-                                    {projectWeek.assignments.map((assignment) => (
-                                        <option key={assignment.id} value={assignment.id}>
-                                            {assignment.name}
-                                        </option>
-                                    ))}
-                                </Select>
-                                <Button disabled={groupForm.processing}>Groep toevoegen</Button>
-                            </form>
-
-                            <div className="grid gap-3 md:grid-cols-3">
-                                <Input
-                                    className="md:col-span-3"
-                                    placeholder="Zoek student op naam of e-mail"
-                                    value={studentQuery}
-                                    onChange={(e) => {
-                                        setStudentSearchTouched(true);
-                                        setStudentQuery(e.target.value);
-                                    }}
-                                />
-                                {studentSearchLoading && (
-                                    <p className="md:col-span-3 text-xs text-[#6b7280]">
-                                        Zoeksuggesties laden...
-                                    </p>
-                                )}
-                                {!studentSearchLoading &&
-                                    studentSearchTouched &&
-                                    studentQuery.trim().length >= 2 &&
-                                    studentSuggestions.length === 0 && (
-                                        <p className="md:col-span-3 text-xs text-[#6b7280]">
-                                            Geen studenten gevonden.
-                                        </p>
+                            {projectWeek.grouping_mode === "student_self_service" && (
+                                <div className="space-y-4">
+                                    <h3 className="text-xl font-semibold">Self-service groepjes</h3>
+                                    {selfServiceGroups.length === 0 ? (
+                                        <div className="rounded border border-dashed border-[#d9d9d9] px-4 py-4 text-sm text-[#6b7280]">
+                                            Nog geen self-service groepjes beschikbaar.
+                                        </div>
+                                    ) : (
+                                        <div className="space-y-3">
+                                            {selfServiceGroups.map((group) => (
+                                                <div key={group.id} className="rounded border border-[#e5e5e5] p-3">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <div>
+                                                            <p className="font-semibold text-[#171717]">{group.name}</p>
+                                                            <p className="text-xs text-[#6b7280]">
+                                                                {group.assignment_name ?? "Geen opdracht"} · Maker: {group.created_by_name ?? "Onbekend"}
+                                                            </p>
+                                                        </div>
+                                                        <Button variant="outline" onClick={() => deleteSelfServiceGroup(group.id, group.name)}>
+                                                            Verwijder groep
+                                                        </Button>
+                                                    </div>
+                                                    <div className="mt-3 space-y-2">
+                                                        {group.members.map((member) => (
+                                                            <div key={`${group.id}-${member.id}`} className="flex items-center justify-between rounded bg-[#f7f7f9] px-3 py-2 text-sm">
+                                                                <span>{member.name ?? "Onbekende student"} ({member.email ?? "-"})</span>
+                                                                <Button
+                                                                    variant="outline"
+                                                                    className="h-7 px-2 text-xs"
+                                                                    onClick={() => removeSelfServiceMember(group.id, member.id, member.name)}
+                                                                >
+                                                                    Uit groep zetten
+                                                                </Button>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
                                     )}
-                                <Select
-                                    value={moveForm.data.user_id}
-                                    onChange={(e) => moveForm.setData("user_id", e.target.value)}
-                                >
-                                    <option value="">Kies student</option>
-                                    {studentSuggestions.map((student) => (
-                                        <option key={student.id} value={student.id}>
-                                            {student.name} ({student.email})
-                                        </option>
-                                    ))}
-                                </Select>
-                                <Select
-                                    value={moveForm.data.to_group_id}
-                                    onChange={(e) => moveForm.setData("to_group_id", e.target.value)}
-                                >
-                                    <option value="">Kies groep</option>
-                                    {localGroups.map((group) => (
-                                        <option key={group.id} value={group.id}>
-                                            {group.name}
-                                        </option>
-                                    ))}
-                                </Select>
-                                <div className="flex items-end">
-                                    <Button
-                                        disabled={moveForm.processing || !moveForm.data.user_id || !moveForm.data.to_group_id}
-                                        onClick={() => {
-                                            const userId = Number(moveForm.data.user_id);
-                                            const toGroupId = Number(moveForm.data.to_group_id);
-                                            if (!userId || !toGroupId) return;
-                                            const previous = localGroups;
-                                            setLocalGroups(moveMemberLocally(previous, userId, toGroupId));
-                                            moveForm.transform(() => ({ user_id: userId, to_group_id: toGroupId }));
-                                            moveForm.post(route("teacher.project-weeks.draft-members.move", projectWeek.id), {
-                                                preserveScroll: true,
-                                                onError: (errors: Record<string, string>) => {
-                                                    setLocalGroups(previous);
-                                                    setDragError(errors.move_member ?? "Verplaatsen mislukt.");
-                                                },
-                                            });
-                                        }}
-                                    >
-                                        Verplaats student
-                                    </Button>
-                                </div>
-                            </div>
-                            <InputError className="md:col-span-3" message={(moveForm.errors as Record<string, string>).move_member} />
-                            {dragError && (
-                                <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-                                    {dragError}
                                 </div>
                             )}
+                            {projectWeek.grouping_mode === "teacher_managed" && (
+                                <>
+                                    <div className="flex items-center justify-between">
+                                        <h3 className="text-xl font-semibold">Conceptgroepjes</h3>
+                                        <span className="text-sm text-[#6b7280]">Groepjes beheer je binnen deze projectweek.</span>
+                                    </div>
 
-                            <DndContext onDragEnd={handleDragEnd}>
-                                <div className="grid gap-3 md:grid-cols-2">
-                                    {localGroups.length === 0 && (
-                                        <div className="rounded-lg border border-dashed border-[#d9d9d9] px-4 py-6 text-sm text-[#6b7280]">
-                                            Nog geen conceptgroepen beschikbaar. Genereer eerst groepjes.
+                                    <form onSubmit={submitGroup} className="grid gap-3 md:grid-cols-3">
+                                        <Input
+                                            placeholder="Nieuwe groepsnaam"
+                                            value={groupForm.data.name}
+                                            onChange={(e) => groupForm.setData("name", e.target.value)}
+                                        />
+                                        <Select
+                                            value={groupForm.data.project_assignment_id}
+                                            onChange={(e) =>
+                                                groupForm.setData("project_assignment_id", e.target.value)
+                                            }
+                                        >
+                                            <option value="">Geen opdracht</option>
+                                            {projectWeek.assignments.map((assignment) => (
+                                                <option key={assignment.id} value={assignment.id}>
+                                                    {assignment.name}
+                                                </option>
+                                            ))}
+                                        </Select>
+                                        <Button disabled={groupForm.processing}>Groep toevoegen</Button>
+                                    </form>
+
+                                    <div className="grid gap-3 md:grid-cols-3">
+                                        <Input
+                                            className="md:col-span-3"
+                                            placeholder="Zoek student op naam of e-mail"
+                                            value={studentQuery}
+                                            onChange={(e) => {
+                                                setStudentSearchTouched(true);
+                                                setStudentQuery(e.target.value);
+                                            }}
+                                        />
+                                        {studentSearchLoading && (
+                                            <p className="md:col-span-3 text-xs text-[#6b7280]">
+                                                Zoeksuggesties laden...
+                                            </p>
+                                        )}
+                                        {!studentSearchLoading &&
+                                            studentSearchTouched &&
+                                            studentQuery.trim().length >= 2 &&
+                                            studentSuggestions.length === 0 && (
+                                                <p className="md:col-span-3 text-xs text-[#6b7280]">
+                                                    Geen studenten gevonden.
+                                                </p>
+                                            )}
+                                        <Select
+                                            value={moveForm.data.user_id}
+                                            onChange={(e) => moveForm.setData("user_id", e.target.value)}
+                                        >
+                                            <option value="">Kies student</option>
+                                            {studentSuggestions.map((student) => (
+                                                <option key={student.id} value={student.id}>
+                                                    {student.name} ({student.email})
+                                                </option>
+                                            ))}
+                                        </Select>
+                                        <Select
+                                            value={moveForm.data.to_group_id}
+                                            onChange={(e) => moveForm.setData("to_group_id", e.target.value)}
+                                        >
+                                            <option value="">Kies groep</option>
+                                            {localGroups.map((group) => (
+                                                <option key={group.id} value={group.id}>
+                                                    {group.name}
+                                                </option>
+                                            ))}
+                                        </Select>
+                                        <div className="flex items-end">
+                                            <Button
+                                                disabled={moveForm.processing || !moveForm.data.user_id || !moveForm.data.to_group_id}
+                                                onClick={() => {
+                                                    const userId = Number(moveForm.data.user_id);
+                                                    const toGroupId = Number(moveForm.data.to_group_id);
+                                                    if (!userId || !toGroupId) return;
+                                                    const previous = localGroups;
+                                                    setLocalGroups(moveMemberLocally(previous, userId, toGroupId));
+                                                    moveForm.transform(() => ({ user_id: userId, to_group_id: toGroupId }));
+                                                    moveForm.post(route("teacher.project-weeks.draft-members.move", projectWeek.id), {
+                                                        preserveScroll: true,
+                                                        onError: (errors: Record<string, string>) => {
+                                                            setLocalGroups(previous);
+                                                            setDragError(errors.move_member ?? "Verplaatsen mislukt.");
+                                                        },
+                                                    });
+                                                }}
+                                            >
+                                                Verplaats student
+                                            </Button>
+                                        </div>
+                                    </div>
+                                    <InputError className="md:col-span-3" message={(moveForm.errors as Record<string, string>).move_member} />
+                                    {dragError && (
+                                        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                                            {dragError}
                                         </div>
                                     )}
-                                    {localGroups.map((group) => (
-                                        <DroppableGroupColumn
-                                            key={group.id}
-                                            groupId={group.id}
-                                            name={group.name}
-                                            assignmentName={group.project_assignment_name}
-                                            maxStudents={group.max_students}
-                                            members={group.members}
-                                        />
-                                    ))}
-                                </div>
-                            </DndContext>
-                            <div className="grid gap-2 md:grid-cols-2">
-                                {localGroups
-                                    .filter((group) => group.project_assignment_id !== null)
-                                    .map((group) => (
-                                        <div key={`roles-${group.id}`} className="rounded border border-[#e5e5e5] px-3 py-2 text-xs text-[#6b7280]">
-                                            <span className="font-medium text-[#171717]">{group.name}</span>: FE {group.role_counts?.frontend ?? 0} / BE {group.role_counts?.backend ?? 0} / FS {group.role_counts?.fullstack ?? 0}
+
+                                    <DndContext onDragEnd={handleDragEnd}>
+                                        <div className="grid gap-3 md:grid-cols-2">
+                                            {localGroups.length === 0 && (
+                                                <div className="rounded-lg border border-dashed border-[#d9d9d9] px-4 py-6 text-sm text-[#6b7280]">
+                                                    Nog geen conceptgroepen beschikbaar. Genereer eerst groepjes.
+                                                </div>
+                                            )}
+                                            {localGroups.map((group) => (
+                                                <DroppableGroupColumn
+                                                    key={group.id}
+                                                    groupId={group.id}
+                                                    name={group.name}
+                                                    assignmentName={group.project_assignment_name}
+                                                    maxStudents={group.max_students}
+                                                    members={group.members}
+                                                />
+                                            ))}
                                         </div>
-                                    ))}
-                            </div>
+                                    </DndContext>
+                                    <div className="grid gap-2 md:grid-cols-2">
+                                        {localGroups
+                                            .filter((group) => group.project_assignment_id !== null)
+                                            .map((group) => (
+                                                <div key={`roles-${group.id}`} className="rounded border border-[#e5e5e5] px-3 py-2 text-xs text-[#6b7280]">
+                                                    <span className="font-medium text-[#171717]">{group.name}</span>: FE {group.role_counts?.frontend ?? 0} / BE {group.role_counts?.backend ?? 0} / FS {group.role_counts?.fullstack ?? 0}
+                                                </div>
+                                            ))}
+                                    </div>
+                                </>
+                            )}
                         </CardContent>
                     </Card>
                 </div>
@@ -724,10 +869,14 @@ export default function TeacherProjectWeekShow({
                     <div className="fixed inset-0 flex items-center justify-center p-4">
                         <DialogPanel className="w-full max-w-xl rounded-xl bg-white p-6 shadow-xl">
                             <DialogTitle className="text-lg font-semibold text-[#171717]">
-                                Genereer random groepjes
+                                {projectWeek.grouping_mode === "student_self_service"
+                                    ? "Vul self-service groepjes aan"
+                                    : "Genereer random groepjes"}
                             </DialogTitle>
                             <p className="mt-1 text-sm text-[#6b7280]">
-                                Selecteer welke klassen meedoen. Daarna worden studenten random ingedeeld met voorkeur voor minimaal 1 frontend en 1 backend per groep.
+                                {projectWeek.grouping_mode === "student_self_service"
+                                    ? "Selecteer welke klassen je wilt controleren. Alleen studenten zonder groepje worden automatisch toegevoegd; bestaande groepsleden blijven staan."
+                                    : "Selecteer welke klassen meedoen. Daarna worden studenten random ingedeeld met voorkeur voor minimaal 1 frontend en 1 backend per groep."}
                             </p>
                             <div className="mt-4 space-y-2">
                                 {classes.map((classroom) => {
@@ -761,10 +910,14 @@ export default function TeacherProjectWeekShow({
                                     Annuleren
                                 </Button>
                                 <Button
-                                    onClick={generateDraft}
+                                    onClick={
+                                        projectWeek.grouping_mode === "student_self_service"
+                                            ? fillSelfServiceGroups
+                                            : generateDraft
+                                    }
                                     disabled={generateForm.processing || generateForm.data.class_ids.length === 0}
                                 >
-                                    Genereer
+                                    {projectWeek.grouping_mode === "student_self_service" ? "Vul aan" : "Genereer"}
                                 </Button>
                             </div>
                         </DialogPanel>

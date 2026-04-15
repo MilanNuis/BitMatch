@@ -39,6 +39,14 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
         Route::get('/projectweken/{projectWeek}', 'show')->name('project-weeks.show');
         Route::post('/projectweken/{projectWeek}/voorkeuren', 'storePreferences')
             ->name('project-weeks.preferences.store');
+        Route::post('/projectweken/{projectWeek}/groepen', 'storeSelfServiceGroup')
+            ->name('project-weeks.groups.store');
+        Route::post('/projectweken/{projectWeek}/groepen/{group}/join', 'joinSelfServiceGroup')
+            ->name('project-weeks.groups.join');
+        Route::delete('/projectweken/{projectWeek}/groepen/{group}', 'destroySelfServiceGroup')
+            ->name('project-weeks.groups.destroy');
+        Route::delete('/projectweken/{projectWeek}/groepen/{group}/leden/{member}', 'removeSelfServiceGroupMember')
+            ->name('project-weeks.groups.members.destroy');
     });
 });
 
@@ -68,6 +76,8 @@ Route::middleware(['auth', 'onboarding', 'teacher'])->prefix('docent')->name('te
             ->name('project-weeks.assignments.update');
         Route::post('/projectweken/{projectWeek}/concept/generate', 'generateDraft')
             ->name('project-weeks.draft.generate');
+        Route::post('/projectweken/{projectWeek}/self-service/fill', 'fillSelfServiceGroups')
+            ->name('project-weeks.self-service.fill');
         Route::post('/projectweken/{projectWeek}/concept/groepen', 'storeDraftGroup')
             ->name('project-weeks.draft-groups.store');
         Route::get('/projectweken/{projectWeek}/studenten-zoek', 'searchStudents')

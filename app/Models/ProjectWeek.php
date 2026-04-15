@@ -16,9 +16,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'attachments',
     'is_published',
     'published_at',
+    'grouping_mode',
+    'self_group_max_students',
 ])]
 class ProjectWeek extends Model
 {
+    public const GROUPING_MODE_TEACHER_MANAGED = 'teacher_managed';
+    public const GROUPING_MODE_STUDENT_SELF_SERVICE = 'student_self_service';
+
     /**
      * @return HasMany<ProjectAssignment, $this>
      */
@@ -62,6 +67,7 @@ class ProjectWeek extends Model
             'published_at' => 'datetime',
             'start_date' => 'date',
             'end_date' => 'date',
+            'self_group_max_students' => 'integer',
         ];
     }
 }

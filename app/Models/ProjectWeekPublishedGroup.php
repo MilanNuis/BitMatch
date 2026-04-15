@@ -15,6 +15,7 @@ class ProjectWeekPublishedGroup extends Model
         'project_week_id',
         'project_assignment_id',
         'name',
+        'created_by_user_id',
     ];
 
     /**
@@ -31,6 +32,14 @@ class ProjectWeekPublishedGroup extends Model
     public function assignment(): BelongsTo
     {
         return $this->belongsTo(ProjectAssignment::class, 'project_assignment_id');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by_user_id');
     }
 
     /**

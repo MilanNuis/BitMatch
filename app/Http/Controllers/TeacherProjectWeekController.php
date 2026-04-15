@@ -11,6 +11,7 @@ use App\Models\ProjectWeekDraftGroup;
 use App\Models\ProjectWeekDraftGroupMember;
 use App\Models\ProjectWeekGroupDraft;
 use App\Models\ProjectWeekPublishedGroup;
+use App\Models\ProjectWeekPublishedGroupMember;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -229,7 +230,15 @@ class TeacherProjectWeekController extends Controller
             'client_name' => ['required', 'string', 'max:255'],
             'start_date' => ['required', 'date'],
             'end_date' => ['required', 'date', 'after_or_equal:start_date'],
+            'grouping_mode' => ['required', 'string', Rule::in([
+                ProjectWeek::GROUPING_MODE_TEACHER_MANAGED,
+                ProjectWeek::GROUPING_MODE_STUDENT_SELF_SERVICE,
+            ])],
+            'self_group_max_students' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
+        if ($validated['grouping_mode'] === ProjectWeek::GROUPING_MODE_TEACHER_MANAGED) {
+            $validated['self_group_max_students'] = null;
+        }
 
         ProjectWeek::query()->create($validated);
 
@@ -244,7 +253,15 @@ class TeacherProjectWeekController extends Controller
             'client_name' => ['required', 'string', 'max:255'],
             'start_date' => ['required', 'date'],
             'end_date' => ['required', 'date', 'after_or_equal:start_date'],
+            'grouping_mode' => ['required', 'string', Rule::in([
+                ProjectWeek::GROUPING_MODE_TEACHER_MANAGED,
+                ProjectWeek::GROUPING_MODE_STUDENT_SELF_SERVICE,
+            ])],
+            'self_group_max_students' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
+        if ($validated['grouping_mode'] === ProjectWeek::GROUPING_MODE_TEACHER_MANAGED) {
+            $validated['self_group_max_students'] = null;
+        }
 
         $projectWeek->update($validated);
 
@@ -261,6 +278,11 @@ class TeacherProjectWeekController extends Controller
     public function show(ProjectWeek $projectWeek): Response
     {
         $projectWeek->load('assignments');
+        $projectWeek->load([
+            'publishedGroups.members.user:id,name,email,developer_type',
+            'publishedGroups.assignment:id,name,max_students',
+            'publishedGroups.creator:id,name',
+        ]);
 
         $draft = ProjectWeekGroupDraft::query()
             ->where('project_week_id', $projectWeek->id)
@@ -283,6 +305,8 @@ class TeacherProjectWeekController extends Controller
                 'start_date' => $projectWeek->start_date?->toDateString(),
                 'end_date' => $projectWeek->end_date?->toDateString(),
                 'is_published' => $projectWeek->is_published,
+                'grouping_mode' => $projectWeek->grouping_mode,
+                'self_group_max_students' => $projectWeek->self_group_max_students,
                 'assignments' => $projectWeek->assignments->map(fn (ProjectAssignment $assignment): array => [
                     'id' => $assignment->id,
                     'name' => $assignment->name,
@@ -299,6 +323,17 @@ class TeacherProjectWeekController extends Controller
             'students' => $students,
             'classes' => Classroom::query()->orderBy('name')->get(['id', 'name']),
             'draft' => $draft ? $this->serializeDraft($draft) : null,
+            'selfServiceGroups' => $projectWeek->publishedGroups->map(fn (ProjectWeekPublishedGroup $group): array => [
+                'id' => $group->id,
+                'name' => $group->name,
+                'assignment_name' => $group->assignment?->name,
+                'created_by_name' => $group->creator?->name,
+                'members' => $group->members->map(fn (ProjectWeekPublishedGroupMember $member): array => [
+                    'id' => $member->user_id,
+                    'name' => $member->user?->name,
+                    'email' => $member->user?->email,
+                ])->values(),
+            ])->values(),
         ]);
     }
 
@@ -611,6 +646,168 @@ class TeacherProjectWeekController extends Controller
         return $redirect;
     }
 
+    public function fillSelfServiceGroups(ProjectWeek $projectWeek): RedirectResponse
+    {
+        if ($projectWeek->grouping_mode !== ProjectWeek::GROUPING_MODE_STUDENT_SELF_SERVICE) {
+            abort(403);
+        }
+
+        $validated = request()->validate([
+            'class_ids' => ['required', 'array', 'min:1'],
+            'class_ids.*' => ['integer', 'exists:classes,id'],
+        ]);
+
+        $selectedClassIds = collect($validated['class_ids'])
+            ->map(fn (mixed $classId): int => (int) $classId)
+            ->unique()
+            ->values()
+            ->all();
+
+        $students = User::query()
+            ->where('is_teacher', false)
+            ->whereIn('class_id', $selectedClassIds)
+            ->with('classroom:id,name')
+            ->orderBy('name')
+            ->get(['id', 'name', 'email', 'developer_type', 'class_id']);
+
+        $usedClassFallback = false;
+        if ($students->isEmpty()) {
+            $students = User::query()
+                ->where('is_teacher', false)
+                ->with('classroom:id,name')
+                ->orderBy('name')
+                ->get(['id', 'name', 'email', 'developer_type', 'class_id']);
+            $usedClassFallback = true;
+        }
+
+        $allStudentIds = $students->pluck('id')->all();
+        if (count($allStudentIds) === 0) {
+            return back()->with('warning', 'Er zijn geen studenten gevonden om te verwerken.');
+        }
+
+        $alreadyAssignedIds = ProjectWeekPublishedGroupMember::query()
+            ->whereIn('user_id', $allStudentIds)
+            ->whereHas('group', fn ($query) => $query->where('project_week_id', $projectWeek->id))
+            ->pluck('user_id')
+            ->all();
+
+        $remainingStudents = $students
+            ->filter(fn (User $student): bool => ! in_array($student->id, $alreadyAssignedIds, true))
+            ->values();
+
+        if ($remainingStudents->isEmpty()) {
+            return back()->with('status', 'Iedereen heeft al een groepje. Er is niets aangepast.');
+        }
+
+        $assignments = $projectWeek->assignments()->get(['id', 'name', 'max_students'])->keyBy('id');
+        if ($assignments->isEmpty()) {
+            return back()->with('warning', 'Er zijn geen opdrachten beschikbaar om groepjes mee aan te vullen.');
+        }
+
+        $placedCount = 0;
+        $createdGroups = 0;
+        $unplacedCount = 0;
+
+        DB::transaction(function () use (
+            $projectWeek,
+            $remainingStudents,
+            $assignments,
+            &$placedCount,
+            &$createdGroups,
+            &$unplacedCount
+        ): void {
+            $existingGroups = ProjectWeekPublishedGroup::query()
+                ->where('project_week_id', $projectWeek->id)
+                ->whereNotNull('project_assignment_id')
+                ->with('members:id,project_week_published_group_id,user_id')
+                ->get();
+
+            $groupsByAssignment = [];
+            foreach ($existingGroups as $group) {
+                if ($group->project_assignment_id === null) {
+                    continue;
+                }
+                if (! isset($groupsByAssignment[$group->project_assignment_id])) {
+                    $groupsByAssignment[$group->project_assignment_id] = [];
+                }
+                $groupsByAssignment[$group->project_assignment_id][] = $group;
+            }
+
+            foreach ($remainingStudents as $student) {
+                $targetGroup = null;
+
+                foreach ($assignments as $assignment) {
+                    $assignmentId = (int) $assignment->id;
+                    $candidateGroups = $groupsByAssignment[$assignmentId] ?? [];
+
+                    foreach ($candidateGroups as $group) {
+                        $capacity = $projectWeek->self_group_max_students !== null
+                            ? max(1, (int) $projectWeek->self_group_max_students)
+                            : max(1, (int) $assignment->max_students);
+                        if ($group->members->count() < $capacity) {
+                            $targetGroup = $group;
+                            break 2;
+                        }
+                    }
+                }
+
+                if (! $targetGroup instanceof ProjectWeekPublishedGroup) {
+                    /** @var ProjectAssignment|null $fallbackAssignment */
+                    $fallbackAssignment = $assignments->sortBy('id')->first();
+                    if (! $fallbackAssignment instanceof ProjectAssignment) {
+                        $unplacedCount++;
+                        continue;
+                    }
+
+                    $existingCount = ProjectWeekPublishedGroup::query()
+                        ->where('project_week_id', $projectWeek->id)
+                        ->where('project_assignment_id', $fallbackAssignment->id)
+                        ->count();
+
+                    $targetGroup = ProjectWeekPublishedGroup::query()->create([
+                        'project_week_id' => $projectWeek->id,
+                        'project_assignment_id' => $fallbackAssignment->id,
+                        'name' => $fallbackAssignment->name.' - Groep '.($existingCount + 1),
+                        'created_by_user_id' => null,
+                    ]);
+                    $targetGroup->setRelation('members', collect());
+                    $groupsByAssignment[$fallbackAssignment->id][] = $targetGroup;
+                    $createdGroups++;
+                }
+
+                $targetGroup->members()->create([
+                    'user_id' => $student->id,
+                ]);
+                $targetGroup->members->push(
+                    new ProjectWeekPublishedGroupMember([
+                        'user_id' => $student->id,
+                        'project_week_published_group_id' => $targetGroup->id,
+                    ]),
+                );
+                $placedCount++;
+            }
+        });
+
+        $messages = [];
+        $messages[] = $placedCount.' student(en) zonder groep zijn toegevoegd.';
+        if ($createdGroups > 0) {
+            $messages[] = $createdGroups.' nieuwe self-service groep(en) zijn aangemaakt.';
+        }
+        if ($unplacedCount > 0) {
+            $messages[] = $unplacedCount.' student(en) konden niet geplaatst worden.';
+        }
+
+        $redirect = back()->with('status', implode(' ', $messages));
+        if ($usedClassFallback) {
+            $redirect->with(
+                'warning',
+                'Geen studenten gevonden in de gekozen klassen; alle beschikbare studenten zijn gecontroleerd.',
+            );
+        }
+
+        return $redirect;
+    }
+
     /**
      * @param array<int, int> $preferredAssignmentIds
      * @param array<int, array<int, ProjectWeekDraftGroup>> $groupsByAssignment
@@ -792,6 +989,18 @@ class TeacherProjectWeekController extends Controller
             ]);
         }
 
+        if ($projectWeek->grouping_mode === ProjectWeek::GROUPING_MODE_STUDENT_SELF_SERVICE) {
+            $projectWeek->update([
+                'is_published' => true,
+                'published_at' => now(),
+            ]);
+
+            return back()->with(
+                'status',
+                'Projectweek gepubliceerd. Studenten kunnen nu zelf groepjes maken of joinen.',
+            );
+        }
+
         $draft = ProjectWeekGroupDraft::query()
             ->where('project_week_id', $projectWeek->id)
             ->with('groups.members')
@@ -859,36 +1068,86 @@ class TeacherProjectWeekController extends Controller
     public function exportPdf(ProjectWeek $projectWeek): HttpResponse
     {
         $projectWeek->load('assignments:id,project_week_id,name,description,contact_person,max_students');
+        $exportMode = $projectWeek->grouping_mode;
+        $assignmentGroups = collect();
+        $unassignedGroups = collect();
 
-        $draft = ProjectWeekGroupDraft::query()
-            ->where('project_week_id', $projectWeek->id)
-            ->with([
-                'groups.assignment:id,name,max_students',
-                'groups.members.user:id,name,email,developer_type',
-            ])
-            ->first();
+        if ($projectWeek->grouping_mode === ProjectWeek::GROUPING_MODE_STUDENT_SELF_SERVICE) {
+            $projectWeek->load([
+                'publishedGroups.assignment:id,name,max_students',
+                'publishedGroups.members.user:id,name,email,developer_type',
+            ]);
 
-        $assignmentGroups = $projectWeek->assignments
-            ->map(function (ProjectAssignment $assignment) use ($draft): array {
-                $groups = collect($draft?->groups ?? [])
-                    ->filter(fn (ProjectWeekDraftGroup $group): bool => $group->project_assignment_id === $assignment->id)
-                    ->values();
+            $assignmentGroups = $projectWeek->assignments
+                ->map(function (ProjectAssignment $assignment) use ($projectWeek): array {
+                    $groups = $projectWeek->publishedGroups
+                        ->filter(fn (ProjectWeekPublishedGroup $group): bool => $group->project_assignment_id === $assignment->id)
+                        ->map(function (ProjectWeekPublishedGroup $group): array {
+                            return [
+                                'name' => $group->name,
+                                'members' => $group->members->map(fn (ProjectWeekPublishedGroupMember $member): array => [
+                                    'name' => $member->user?->name,
+                                    'email' => $member->user?->email,
+                                    'developer_type' => $member->user?->developer_type,
+                                ])->values(),
+                            ];
+                        })
+                        ->values();
 
-                return [
-                    'assignment' => $assignment,
-                    'groups' => $groups,
-                ];
-            })
-            ->values();
+                    return [
+                        'assignment' => $assignment,
+                        'groups' => $groups,
+                    ];
+                })
+                ->values();
+        } else {
+            $draft = ProjectWeekGroupDraft::query()
+                ->where('project_week_id', $projectWeek->id)
+                ->with([
+                    'groups.assignment:id,name,max_students',
+                    'groups.members.user:id,name,email,developer_type',
+                ])
+                ->first();
 
-        $unassignedGroups = collect($draft?->groups ?? [])
-            ->filter(fn (ProjectWeekDraftGroup $group): bool => $group->project_assignment_id === null)
-            ->values();
+            $assignmentGroups = $projectWeek->assignments
+                ->map(function (ProjectAssignment $assignment) use ($draft): array {
+                    $groups = collect($draft?->groups ?? [])
+                        ->filter(fn (ProjectWeekDraftGroup $group): bool => $group->project_assignment_id === $assignment->id)
+                        ->map(fn (ProjectWeekDraftGroup $group): array => [
+                            'name' => $group->name,
+                            'members' => $group->members->map(fn (ProjectWeekDraftGroupMember $member): array => [
+                                'name' => $member->user?->name,
+                                'email' => $member->user?->email,
+                                'developer_type' => $member->user?->developer_type,
+                            ])->values(),
+                        ])
+                        ->values();
+
+                    return [
+                        'assignment' => $assignment,
+                        'groups' => $groups,
+                    ];
+                })
+                ->values();
+
+            $unassignedGroups = collect($draft?->groups ?? [])
+                ->filter(fn (ProjectWeekDraftGroup $group): bool => $group->project_assignment_id === null)
+                ->map(fn (ProjectWeekDraftGroup $group): array => [
+                    'name' => $group->name,
+                    'members' => $group->members->map(fn (ProjectWeekDraftGroupMember $member): array => [
+                        'name' => $member->user?->name,
+                        'email' => $member->user?->email,
+                        'developer_type' => $member->user?->developer_type,
+                    ])->values(),
+                ])
+                ->values();
+        }
 
         $pdf = Pdf::loadView('teacher.project-weeks.export-pdf', [
             'projectWeek' => $projectWeek,
             'assignmentGroups' => $assignmentGroups,
             'unassignedGroups' => $unassignedGroups,
+            'exportMode' => $exportMode,
             'exportedAt' => now(),
         ])->setPaper('a4');
 

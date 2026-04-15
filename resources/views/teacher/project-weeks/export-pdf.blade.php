@@ -123,13 +123,16 @@
     <div class="header">
         <div class="brand"><span class="brand-bit">Bit</span><span class="brand-match">Match</span></div>
         <h1 class="title">Groepjes per opdracht - {{ $projectWeek->name }}</h1>
+        <div class="meta">
+            {{ $exportMode === 'student_self_service' ? 'Self-service groepsindeling' : 'Docent beheerde conceptindeling' }}
+        </div>
     </div>
 
     @foreach ($assignmentGroups as $entry)
     @php
     /** @var \App\Models\ProjectAssignment $assignment */
     $assignment = $entry['assignment'];
-    /** @var \Illuminate\Support\Collection<int, \App\Models\ProjectWeekDraftGroup> $groups */
+    /** @var \Illuminate\Support\Collection<int, array{name: string, members: \Illuminate\Support\Collection<int, array{name: string|null, email: string|null, developer_type: string|null}>}> $groups */
         $groups = $entry['groups'];
         @endphp
         <section class="assignment-block">
@@ -150,19 +153,20 @@
             @else
             @foreach ($groups as $group)
             <div class="group-card">
-                <div class="group-name">{{ $group->name }}</div>
+                <div class="group-name">{{ $group['name'] }}</div>
                 <div class="group-meta">
-                    {{ $group->members->count() }} student(en)
+                    {{ $group['members']->count() }} student(en)
                 </div>
 
-                @if ($group->members->isEmpty())
+                @if ($group['members']->isEmpty())
                 <p class="empty">Nog geen studenten ingedeeld.</p>
                 @else
                 <ol class="member-list">
-                    @foreach ($group->members as $member)
+                    @foreach ($group['members'] as $member)
                     <li>
-                        {{ $member->user?->name ?? 'Onbekend' }}
-                        - {{ $member->user?->developer_type ?? 'onbekend' }}
+                        {{ $member['name'] ?? 'Onbekend' }}
+                        ({{ $member['email'] ?? 'geen e-mail' }})
+                        - {{ $member['developer_type'] ?? 'onbekend' }}
                     </li>
                     @endforeach
                 </ol>
@@ -178,17 +182,17 @@
             <div class="assignment-title">Nog niet ingedeeld</div>
             @foreach ($unassignedGroups as $group)
             <div class="group-card">
-                <div class="group-name">{{ $group->name }}</div>
-                <div class="group-meta">{{ $group->members->count() }} student(en)</div>
-                @if ($group->members->isEmpty())
+                <div class="group-name">{{ $group['name'] }}</div>
+                <div class="group-meta">{{ $group['members']->count() }} student(en)</div>
+                @if ($group['members']->isEmpty())
                 <p class="empty">Geen studenten in deze groep.</p>
                 @else
                 <ol class="member-list">
-                    @foreach ($group->members as $member)
+                    @foreach ($group['members'] as $member)
                     <li>
-                        {{ $member->user?->name ?? 'Onbekend' }}
-                        ({{ $member->user?->email ?? 'geen e-mail' }})
-                        - {{ $member->user?->developer_type ?? 'onbekend' }}
+                        {{ $member['name'] ?? 'Onbekend' }}
+                        ({{ $member['email'] ?? 'geen e-mail' }})
+                        - {{ $member['developer_type'] ?? 'onbekend' }}
                     </li>
                     @endforeach
                 </ol>

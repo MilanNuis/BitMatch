@@ -38,7 +38,7 @@ class RegisteredUserController extends Controller
             ->values()
             ->all();
 
-        $request->validate([
+        $validated = $request->validate([
             'name' => 'required|string|max:255',
             'email' => [
                 'required',
@@ -60,10 +60,10 @@ class RegisteredUserController extends Controller
         ]);
 
         $user = User::create([
-            'name' => $request->name,
-            'email' => $request->email,
-            'student_number' => $request->student_number,
-            'password' => Hash::make($request->password),
+            'name' => $validated['name'],
+            'email' => Str::lower(trim((string) $validated['email'])),
+            'student_number' => $validated['student_number'],
+            'password' => Hash::make($validated['password']),
         ]);
 
         event(new Registered($user));

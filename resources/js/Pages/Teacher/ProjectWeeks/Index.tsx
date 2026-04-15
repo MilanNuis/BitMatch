@@ -1,6 +1,7 @@
 import { Button } from "@/Components/ui/button";
 import { Card, CardContent } from "@/Components/ui/card";
 import { Input } from "@/Components/ui/input";
+import { Select } from "@/Components/ui/select";
 import { Textarea } from "@/Components/ui/textarea";
 import TeacherLayout from "@/Layouts/TeacherLayout";
 import { Head, Link, router, useForm } from "@inertiajs/react";
@@ -32,19 +33,28 @@ export default function TeacherProjectWeeksIndex({
         students: number;
     };
 }) {
-    const { data, setData, post, processing, errors, reset } = useForm({
+    const { data, setData, processing, errors, reset } = useForm({
         name: "",
         description: "",
         client_name: "",
         start_date: "",
         end_date: "",
+        grouping_mode: "teacher_managed",
+        self_group_max_students: "",
     });
 
-    const submit: FormEventHandler = (event) => {
+    const submitWithTransform: FormEventHandler = (event) => {
         event.preventDefault();
-        post(route("teacher.project-weeks.store"), {
+        router.post(route("teacher.project-weeks.store"), {
+            ...data,
+            self_group_max_students: data.self_group_max_students
+                ? Number(data.self_group_max_students)
+                : null,
+        }, {
+            preserveScroll: true,
             onSuccess: () => {
                 reset();
+                setData("grouping_mode", "teacher_managed");
                 toast.success("Projectweek aangemaakt.");
             },
             onError: () => toast.error("Projectweek aanmaken mislukt."),
@@ -150,7 +160,7 @@ export default function TeacherProjectWeeksIndex({
                             Projectweek aanmaken
                         </h3>
                         <form
-                            onSubmit={submit}
+                            onSubmit={submitWithTransform}
                             className="grid gap-3 md:grid-cols-2"
                         >
                             <Input
@@ -190,13 +200,43 @@ export default function TeacherProjectWeeksIndex({
                                     setData("end_date", e.target.value)
                                 }
                             />
+                            <Select
+                                value={data.grouping_mode}
+                                onChange={(e) =>
+                                    setData(
+                                        "grouping_mode",
+                                        e.target.value as "teacher_managed" | "student_self_service",
+                                    )
+                                }
+                            >
+                                <option value="teacher_managed">
+                                    Docent maakt groepjes
+                                </option>
+                                <option value="student_self_service">
+                                    Studenten maken zelf groepjes
+                                </option>
+                            </Select>
+                            {data.grouping_mode === "student_self_service" && (
+                                <Input
+                                    type="number"
+                                    min={1}
+                                    max={100}
+                                    placeholder="Max studenten per self-service groep (optioneel)"
+                                    value={data.self_group_max_students}
+                                    onChange={(e) =>
+                                        setData("self_group_max_students", e.target.value)
+                                    }
+                                />
+                            )}
                             <div className="md:col-span-2">
                                 <p className="text-sm text-red-600">
                                     {errors.name ??
                                         errors.description ??
                                         errors.client_name ??
                                         errors.start_date ??
-                                        errors.end_date}
+                                        errors.end_date ??
+                                        errors.grouping_mode ??
+                                        errors.self_group_max_students}
                                 </p>
                             </div>
                             <div className="md:col-span-2">

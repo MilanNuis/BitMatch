@@ -20,7 +20,6 @@ import {
     SidebarMenuButton,
     SidebarMenuItem,
     SidebarProvider,
-    SidebarTrigger,
 } from "@/Components/ui/sidebar";
 
 type TeacherLayoutProps = PropsWithChildren<{
@@ -130,7 +129,6 @@ export default function TeacherLayout({
                                     )}
                                 </div>
                                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                                    <SidebarTrigger className="hidden md:inline-flex" />
                                     <UserCircle className="h-4 w-4" />
                                     {auth.user.name}
                                 </div>
